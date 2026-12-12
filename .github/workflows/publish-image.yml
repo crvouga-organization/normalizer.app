@@ -21,12 +21,12 @@ concurrency:
   cancel-in-progress: false
 
 # The normalizer services are not in the infra inventory, so images are
-# published without dispatching a deploy. The ghcr.io/crvouga packages are
-# linked to this repository, so the workflow token can push them.
+# published without dispatching a deploy.
 jobs:
   normalizer:
-    uses: crvouga/personal/.github/workflows/publish.yml@main
+    uses: crvouga-organization/personal/.github/workflows/publish.yml@main
     secrets:
+      DEPLOY_DISPATCH_TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}
       CALLER_GITHUB_TOKEN: ${{ github.token }}
     with:
       service_id: normalizer
@@ -36,8 +36,9 @@ jobs:
       notify_deploy: false
 
   normalizer_worker:
-    uses: crvouga/personal/.github/workflows/publish.yml@main
+    uses: crvouga-organization/personal/.github/workflows/publish.yml@main
     secrets:
+      DEPLOY_DISPATCH_TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}
       CALLER_GITHUB_TOKEN: ${{ github.token }}
     with:
       service_id: normalizer-worker
