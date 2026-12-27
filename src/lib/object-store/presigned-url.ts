@@ -3,20 +3,16 @@ import { enforceKeyPrefix, type PrefixedObjectKey } from './object-key';
 
 export { isLoopbackHost } from './loopback-host';
 
-/**
- * Secret used to sign server-proxied presigned URLs.
- *
- * Used by both:
- * - FilesystemObjectStore (always proxies through the app server)
- * - S3ObjectStore (proxies through the app server when S3_ENDPOINT is loopback,
- *   so a single Fly machine can run the API and MinIO together)
- */
-const PRESIGNED_URL_SECRET =
-  process.env.OBJECT_STORE_PRESIGNED_URL_SECRET || 'default-secret-key-change-in-production';
+/** The server and worker must share this environment's signing key. */
+export function getPresignedUrlSecret(): string {
+  const secret = process.env.OBJECT_STORE_PRESIGNED_URL_SECRET;
+  if (!secret?.trim()) throw new Error('OBJECT_STORE_PRESIGNED_URL_SECRET is required');
+  return secret;
+}
 
 function generateSignature(bucket: string, key: string, method: string, expiresAt: number): string {
   const message = `${method}:${bucket}:${key}:${expiresAt}`;
-  return createHmac('sha256', PRESIGNED_URL_SECRET).update(message).digest('hex');
+  return createHmac('sha256', getPresignedUrlSecret()).update(message).digest('hex');
 }
 
 /**

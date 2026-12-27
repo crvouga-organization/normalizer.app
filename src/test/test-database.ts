@@ -6,6 +6,7 @@ import path from 'node:path';
 import postgres from 'postgres';
 import { runMigrations } from '../db/migrations';
 import { createLogger } from '../lib/logger';
+import { assertSafeDatabaseUrl } from './assert-safe-database-url';
 
 let instance: EmbeddedPostgres | null = null;
 let databaseUrl: string | null = null;
@@ -67,6 +68,7 @@ export async function startTestDatabase(): Promise<string> {
 
   await pg.initialise();
   await pg.start();
+  instance = pg;
 
   const url = `postgresql://postgres:password@127.0.0.1:${port}/postgres`;
   process.env.DATABASE_URL = url;
@@ -75,7 +77,6 @@ export async function startTestDatabase(): Promise<string> {
   const logger = createLogger({ noop: true });
   await runMigrations(logger);
 
-  instance = pg;
   databaseUrl = url;
 
   return url;
@@ -97,8 +98,9 @@ export async function connectToTestDatabase(): Promise<string> {
     );
   }
 
+  assertSafeDatabaseUrl(url);
   if (!(await isDatabaseHealthy(url))) {
-    throw new Error(`Test database at ${url} is not reachable.`);
+    throw new Error('Test database is not reachable.');
   }
 
   databaseUrl = url;

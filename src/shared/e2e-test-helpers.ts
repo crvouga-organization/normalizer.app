@@ -8,7 +8,7 @@ import { type Page, expect } from '@playwright/test';
  * Get the base URL for e2e tests
  */
 export function getTestUrl(path: string = ''): string {
-  const baseUrl = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:5001';
+  const baseUrl = 'http://localhost:5001';
   return `${baseUrl}${path}`;
 }
 

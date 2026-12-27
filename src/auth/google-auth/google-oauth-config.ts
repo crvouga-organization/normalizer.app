@@ -3,8 +3,7 @@ import { isLoopbackHost } from '../../lib/object-store/loopback-host';
 
 export type GoogleOAuthConfigStatus = 'enabled' | 'missing' | 'partial' | 'empty';
 
-const VAULT_GOOGLE_CLIENT_ID_KEY = 'NORMALIZER_APP_GOOGLE_CLIENT_ID';
-const VAULT_GOOGLE_CLIENT_SECRET_KEY = 'NORMALIZER_APP_GOOGLE_CLIENT_SECRET';
+const GOOGLE_ENV_KEYS = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'] as const;
 
 const resolveEnvValue = (name: string): string | null => {
   const value = process.env[name];
@@ -69,7 +68,7 @@ function getRequestOrigin(req: Request): string | null {
 
 /**
  * Base URL for OAuth redirects. Prefers SERVER_BASE_URL when set; otherwise derives
- * the public origin from proxy headers (Fly sets X-Forwarded-Proto/Host). Falls back
+ * the public origin from proxy headers. Falls back
  * to http://localhost:{PORT} for local dev only.
  */
 export function getServerBaseUrl(req?: Request): string {
@@ -120,22 +119,19 @@ export function warnGoogleOAuthConfig(logger: Logger): void {
       return;
     case 'missing':
       logger.warn('Google OAuth is not configured; sign-in is disabled', {
-        vault_keys: [VAULT_GOOGLE_CLIENT_ID_KEY, VAULT_GOOGLE_CLIENT_SECRET_KEY],
-        vault_paths: ['secret/personal/dev', 'secret/personal/prd'],
+        env_keys: GOOGLE_ENV_KEYS,
       });
       return;
     case 'partial':
       logger.warn('Google OAuth is partially configured; sign-in is disabled', {
         has_client_id: getGoogleClientId() !== null,
         has_client_secret: getGoogleClientSecret() !== null,
-        vault_keys: [VAULT_GOOGLE_CLIENT_ID_KEY, VAULT_GOOGLE_CLIENT_SECRET_KEY],
-        vault_paths: ['secret/personal/dev', 'secret/personal/prd'],
+        env_keys: GOOGLE_ENV_KEYS,
       });
       return;
     case 'empty':
       logger.warn('Google OAuth credentials are empty; sign-in is disabled', {
-        vault_keys: [VAULT_GOOGLE_CLIENT_ID_KEY, VAULT_GOOGLE_CLIENT_SECRET_KEY],
-        vault_paths: ['secret/personal/dev', 'secret/personal/prd'],
+        env_keys: GOOGLE_ENV_KEYS,
       });
       return;
   }

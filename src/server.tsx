@@ -1,5 +1,3 @@
-import { loadVaultSecrets } from './lib/secrets/load-vault-secrets';
-import { normalizeEnvAliases } from './lib/secrets/normalize-env-aliases';
 import { serve } from 'bun';
 import { sql } from 'drizzle-orm';
 import { createGoogleAuthEndpoints } from './auth/google-auth/google-auth-http-server/google-auth-http-server-endpoints';
@@ -8,6 +6,7 @@ import clientHtml from './client.html';
 import { assertPortNotUsed } from './lib/assert-port-not-used';
 import { ensureGraphileWorkerSetup } from './lib/graphile-worker-lib';
 import { createLogger, type Logger } from './lib/logger';
+import { getPresignedUrlSecret } from './lib/object-store/presigned-url';
 import { onShutdown } from './lib/process/on-shutdown';
 import { startGraphileWorker } from './lib/start-graphile-worker';
 import type { ObjectStore } from './lib/object-store/object-store';
@@ -93,9 +92,7 @@ function startDbHeartbeat(db: Db, logger: Logger): () => void {
 }
 
 async function main() {
-  await loadVaultSecrets();
-  normalizeEnvAliases();
-
+  getPresignedUrlSecret();
   const logger = createLogger().child('Server');
 
   warnGoogleOAuthConfig(logger);
@@ -114,10 +111,7 @@ async function main() {
 
   await ensureGraphileWorkerSetup({ db, logger });
 
-  // In production the worker runs in its own Fly process group (see fly.toml /
-  // src/worker.tsx) so heavy normalization jobs can't starve the web event loop
-  // and trip the liveness health check. Locally (flag unset) we run it in-process
-  // for convenience.
+  // Disable this when running src/worker.tsx in its own container.
   const runInProcessWorker = process.env.DISABLE_IN_PROCESS_WORKER !== 'true';
   const worker = runInProcessWorker
     ? await startGraphileWorker({ logger: logger.child('Worker'), db })
@@ -163,9 +157,7 @@ async function main() {
       ...trpcEndpoints,
 
       '/health/live'() {
-        // Liveness probe for Fly [[http_service.checks]]. Process-only —
-        // does not hit Neon/Postgres so a sleeping DB cannot trigger a
-        // machine-replacement loop during deploy or idle periods.
+        // Keep liveness independent of database availability.
         return Response.json(
           { status: 'ok', uptime_s: Math.floor(process.uptime()) },
           { status: 200, headers: { 'Cache-Control': 'no-store' } },

@@ -71,8 +71,7 @@ export const createPostgresConnection = async ({
       search_path: schemaName,
     },
   });
-  (sql as ReturnType<typeof postgres> & { __poolState?: typeof poolState }).__poolState =
-    poolState;
+  (sql as ReturnType<typeof postgres> & { __poolState?: typeof poolState }).__poolState = poolState;
 
   await ensureSchemaExists(sql, schemaName);
   await sql.unsafe(`SET search_path TO "${schemaName}"`);
@@ -91,7 +90,7 @@ export const createPostgresConnection = async ({
   }
 
   if (activeSchemas.includes('public')) {
-    throw new Error('Database search_path must not include public schema in a shared database');
+    throw new Error('Database search_path must not include the public schema');
   }
 
   logger.info('Checking database health...');

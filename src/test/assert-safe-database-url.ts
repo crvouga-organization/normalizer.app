@@ -13,7 +13,7 @@ export function assertSafeDatabaseUrl(url: string): void {
   try {
     parsed = new URL(url);
   } catch {
-    throw new Error(`Invalid DATABASE_URL: ${url}`);
+    throw new Error('Invalid DATABASE_URL');
   }
 
   if (!isLoopbackDatabaseHost(parsed.hostname)) {
@@ -32,13 +32,9 @@ export function assertSafeDatabaseUrl(url: string): void {
   }
 }
 
-/**
- * Strips vault credentials and any pre-existing DATABASE_URL before the test
- * harness starts an isolated embedded-postgres instance.
- */
+/** Discard any database configuration inherited from the shell. */
 export function scrubUnsafeTestEnv(): void {
   process.env.NODE_ENV = 'test';
-  delete process.env.VAULT_TOKEN;
   delete process.env.DATABASE_URL;
   delete process.env.TEST_MANAGED_DATABASE_URL;
 }

@@ -1,97 +1,53 @@
 # normalizer.app
 
-## Quick Start (local)
+## Local development
 
-### 1. Install the vault CLI wrapper
+Use Bun 1.3.14 and Node.js 22. Install dependencies at the repository root.
 
-One-time per machine — from the [secret-store](https://github.com/crvouga/secret-store) repo:
-
-```bash
-./scripts/install-cli.sh
-vault login hvs.your-root-token   # or scoped dev token
+```sh
+bun install --frozen-lockfile
+cp .env.example .env
 ```
 
-Requires the [OpenBao/Vault CLI](https://openbao.org/docs/install/) and `jq` on PATH.
+Bun loads the ignored `.env` file. You can also set the variables directly in the environment. Keep credentials separate for development and production.
 
-### 2. Configure this repo
+- Set `DATABASE_URL` to a dedicated development PostgreSQL database. The application and job queue use the existing `normalizer_app` and `normalizer_app_graphile_worker` schemas.
+- Supply `S3_ENDPOINT` (including the scheme), `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET` and `S3_REGION` for development S3-compatible storage. Use a project-owned bucket. Keep existing object keys and their `normalizer-app/` prefix intact.
+- Generate a random `OBJECT_STORE_PRESIGNED_URL_SECRET` with `openssl rand -hex 32` for a new environment. The server and worker in that environment must use the same key. Changing it invalidates outstanding signed links.
+- Set `SERVER_BASE_URL` to the browser-facing origin. The local default is `http://localhost:8080`.
 
-```bash
-vault setup --project personal --config dev
+After verifying the development database and storage targets, run
+
+```sh
+bun run db:migrate
+bun run dev
 ```
 
-This writes [`.vault.yaml`](.vault.yaml) (coordinates only, safe to commit).
+The server starts the worker in the same process by default. To run them separately, set `DISABLE_IN_PROCESS_WORKER=true` on the server and start `bun run src/worker.tsx` with the same database and storage configuration.
 
-### 3. Ensure secrets exist in the store
+Anonymous access works without Google credentials. To enable sign-in, supply `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` and register the exact callback at `<SERVER_BASE_URL>/api/auth/google/callback`. AI normalization jobs need a project-specific `OPENAI_API_KEY`. See [the environment template](.env.example) for optional overrides.
 
-Create `secret/personal/dev` with the keys listed in [`.env.example`](.env.example). See that file for required variable names.
+## Checks
 
-### 4. Run migrations and start the app
+Run these from a clean checkout with Docker available. No application configuration or external service credentials are required.
 
-```bash
-bun install
-vault run -- bun run db:migrate
-vault run -- bun run server    # or: bun run dev
+```sh
+bun install --frozen-lockfile
+bunx playwright install chromium --only-shell
+bun run check
 ```
 
-The HTTP server and background worker run in a single process at `http://localhost:8080`.
+The checks enforce repository independence, formatting, types, circular dependencies, unit and integration tests, and Chromium tests. Run `bun run check:independence`, `bun run test` or `bun run e2e` separately when iterating. Use `bun run test` so the harness starts disposable PostgreSQL and MinIO on loopback. Browser tests also reserve port 5001. The cache is local.
 
-### 5. Run checks (with remote cache)
+Fixtures are checked in under `synced/test-files`. The optional `test-files:pull` and `test-files:push` commands require an explicit `TEST_FILES_BUCKET` on the configured S3 endpoint. Keep this bucket separate from application data.
 
-Checks run through [Turborepo](https://turbo.build) with a self-hosted remote cache. Turbo creds (`TURBO_API`, `TURBO_TOKEN`, `TURBO_TEAM`) are loaded from Vault:
+## CI and images
 
-```bash
-vault run -- bun run check
-```
+Pull requests and updates to `main` run the same isolated checks. A manual run on `main` can additionally select `test_openai` to run live integration tests. This requires the repository secret `NORMALIZER_OPENAI_API_KEY` and consumes API credits. Locally, opt in with `bun run test --live-openai` and a dedicated `OPENAI_API_KEY`.
 
-Individual tasks can also be run directly:
+After a successful push check on `main`, the publish job uses the built-in GitHub token to publish two images tagged with the full commit SHA. Allow this repository to write its GHCR packages.
 
-```bash
-vault run -- bunx turbo run type-check:once
-vault run -- bunx turbo run test
-```
+- `ghcr.io/<owner>/<repository>/server:<sha>`
+- `ghcr.io/<owner>/<repository>/worker:<sha>`
 
-## Architecture
-
-- **App**: Docker containers on the chrisvouga.dev origin stack — `normalizer.chrisvouga.dev` (web) and a separate worker container; `normalizer.app` / `www.normalizer.app` redirect via Cloudflare
-- **Database**: shared Postgres; all tables live in schema `normalizer_app` (never `public`)
-- **Object storage**: Backblaze B2 (S3-compatible); all keys are prefixed `normalizer-app/`
-- **Secrets**: self-hosted OpenBao at `https://vault.chrisvouga.dev`
-
-## Secrets workflow
-
-| Context     | How secrets are loaded                                                     |
-| ----------- | -------------------------------------------------------------------------- |
-| Local dev   | `vault run -- <command>` reads `secret/personal/dev`                       |
-| CI          | GitHub Actions OIDC → `hashicorp/vault-action` reads `secret/personal/prd` |
-| Production  | Infra syncs env from Vault to the origin droplet at deploy time            |
-
-Never commit secret values. [`.env.example`](.env.example) lists names only.
-
-## Deployment
-
-Push to `main` triggers **Publish image** (builds `normalizer` + `normalizer-worker` images) and dispatches infra **Deploy Pipeline**.
-
-**Deployment Pipeline** in this repo runs checks and production DB migrations only.
-
-### One-time secret-store setup
-
-Add these keys to `secret/personal/prd`:
-
-| Key                    | Purpose                                                                      |
-| ---------------------- | ---------------------------------------------------------------------------- |
-| `TURBO_API`            | Self-hosted Turborepo remote cache server URL                                  |
-| `TURBO_TOKEN`          | Auth token for the remote cache                                              |
-| `TURBO_TEAM`           | Team slug for the remote cache                                               |
-| `VAULT_TOKEN`          | Long-lived token for runtime secret loading (if not using infra env sync)    |
-| `CLOUDFLARE_API_TOKEN` | DNS + redirect rule edit access for the `normalizer.app` zone                |
-
-## Google OAuth (optional)
-
-1. Create OAuth credentials in [Google Cloud Console](https://console.cloud.google.com/)
-2. Add `NORMALIZER_APP_GOOGLE_CLIENT_ID` and `NORMALIZER_APP_GOOGLE_CLIENT_SECRET` to `secret/personal/dev` and `secret/personal/prd`
-3. Authorized redirect URIs:
-   - Production: `https://www.normalizer.app/api/auth/google/callback`
-   - Local dev: `http://localhost:8080/api/auth/google/callback` (must match `SERVER_BASE_URL` in `.env`)
-4. If the app is in **Testing** mode on the OAuth consent screen, add your Google account under **Test users**
-
-Without OAuth credentials the app works with anonymous users. The server logs a startup warning when credentials are missing, partial, or empty.
+Publishing stops at the registry. No workflow deploys the application or migrates a live database. Before a production release, independently configure the runtime inputs, verify the target database and object storage, confirm a restorable backup, and obtain approval for any data transfer or migration. Run `bun run db:migrate` only against the approved target. Preserve schema names, object bucket references and keys when moving existing data.

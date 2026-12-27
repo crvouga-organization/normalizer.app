@@ -1,36 +1,10 @@
-# Dependencies
-node_modules
-bun.lock.b
-
-# Testing
-test-results
-playwright-report
-coverage
-*.log
-
-# Development
-.git
-.github
-.vscode
-.idea
-*.md
-!README.md
-
-# Environment
-.env
-.env.local
-.env.*.local
-
-# Build artifacts
-dist
-build
-*.tsbuildinfo
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Docker
-docker-compose.yml
-.dockerignore
-
+# Only application sources and build inputs belong in an image.
+*
+!package.json
+!bun.lock
+!bunfig.toml
+!tsconfig.json
+!src
+!migrations
+**/.env
+**/.env.*

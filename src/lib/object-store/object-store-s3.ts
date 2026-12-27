@@ -13,8 +13,7 @@ import { generateServerPresignedUrl } from './presigned-url';
  * S3 implementation of ObjectStore using Bun's S3Client and MinioClient.
  * Accepts S3 credentials as constructor arguments and initializes clients.
  *
- * When `S3_ENDPOINT` is a loopback address (e.g. the single-container Fly
- * deployment where MinIO runs on `127.0.0.1:9000`) and `serverBaseUrl` is
+ * When `S3_ENDPOINT` is a loopback address and `serverBaseUrl` is
  * provided, presigned URLs are generated against the app server's
  * `/api/objects/...` proxy instead of MinIO directly, so browsers can reach
  * them.
