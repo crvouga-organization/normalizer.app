@@ -45,9 +45,9 @@ Fixtures are checked in under `synced/test-files`. The optional `test-files:pull
 
 Pull requests and updates to `main` run the same isolated checks. A manual run on `main` can additionally select `test_openai` to run live integration tests. This requires the repository secret `NORMALIZER_OPENAI_API_KEY` and consumes API credits. Locally, opt in with `bun run test --live-openai` and a dedicated `OPENAI_API_KEY`.
 
-After a successful push check on `main`, the publish job uses the built-in GitHub token to publish two images tagged with the full commit SHA. Allow this repository to write its GHCR packages.
+After a successful push check on `main`, the publish job uses the built-in GitHub token to publish both components to the repository’s GHCR package. Each component tag includes the full commit SHA. The job reads each manifest back and compares its digest to the build result.
 
-- `ghcr.io/<owner>/<repository>/server:<sha>`
-- `ghcr.io/<owner>/<repository>/worker:<sha>`
+- `ghcr.io/<owner>/<repository>:server-<sha>`
+- `ghcr.io/<owner>/<repository>:worker-<sha>`
 
 Publishing stops at the registry. No workflow deploys the application or migrates a live database. Before a production release, independently configure the runtime inputs, verify the target database and object storage, confirm a restorable backup, and obtain approval for any data transfer or migration. Run `bun run db:migrate` only against the approved target. Preserve schema names, object bucket references and keys when moving existing data.
