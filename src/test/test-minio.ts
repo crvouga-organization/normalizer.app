@@ -14,7 +14,7 @@ const MINIO_CACHE_DIR = path.join(process.cwd(), 'node_modules', '.cache', 'mini
 
 let endpoint: string | null = null;
 let managedProcess: Subprocess | null = null;
-let managedDocker = false;
+let managedDockerId: string | undefined;
 let isStopping = false;
 
 async function findAvailablePort(): Promise<number> {
@@ -46,7 +46,7 @@ function buildEndpoint(port: number): string {
 
 async function isMinioHealthy(endpointUrl: string): Promise<boolean> {
   try {
-    const response = await fetch(`${endpointUrl}/minio/health/live`);
+    const response = await fetch(`${endpointUrl}/minio/health/live`, { redirect: 'error' });
     return response.ok;
   } catch {
     return false;
@@ -76,18 +76,6 @@ async function waitForMinioHealthy(
     await Bun.sleep(250);
   }
   return false;
-}
-
-async function tryReuseSharedEndpoint(timeoutMs = 5_000): Promise<string | null> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const sharedEndpoint = await readTestMinioEndpointFile();
-    if (sharedEndpoint && (await isMinioHealthy(sharedEndpoint))) {
-      return sharedEndpoint;
-    }
-    await Bun.sleep(100);
-  }
-  return null;
 }
 
 async function isDockerAvailable(): Promise<boolean> {
@@ -170,21 +158,16 @@ async function startMinioWithDocker(port: number): Promise<boolean> {
     return false;
   }
 
-  const remove = Bun.spawn(['docker', 'rm', '-f', DOCKER_CONTAINER_NAME], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
-  await remove.exited;
-
   const proc = Bun.spawn(
     [
       'docker',
       'run',
       '-d',
+      '--rm',
       '--name',
       DOCKER_CONTAINER_NAME,
       '-p',
-      `${port}:9000`,
+      `127.0.0.1:${port}:9000`,
       '-e',
       `MINIO_ROOT_USER=${MINIO_ACCESS_KEY}`,
       '-e',
@@ -203,8 +186,17 @@ async function startMinioWithDocker(port: number): Promise<boolean> {
     return false;
   }
 
-  managedDocker = true;
+  managedDockerId = (await new Response(proc.stdout).text()).trim();
+  // Embedded Postgres can exit the process during Playwright's group SIGTERM,
+  // before the web server's async cleanup finishes.
+  process.once('exit', removeMinioContainer);
   return true;
+}
+
+function removeMinioContainer(): void {
+  if (!managedDockerId) return;
+  const result = Bun.spawnSync(['docker', 'rm', '--force', '--volumes', managedDockerId]);
+  if (result.success) managedDockerId = undefined;
 }
 
 async function startMinioWithBinary(port: number): Promise<void> {
@@ -224,7 +216,7 @@ async function startMinioWithBinary(port: number): Promise<void> {
     ],
     {
       env: {
-        ...process.env,
+        HOME: dataDir,
         MINIO_ROOT_USER: MINIO_ACCESS_KEY,
         MINIO_ROOT_PASSWORD: MINIO_SECRET_KEY,
       },
@@ -239,41 +231,13 @@ async function startMinioWithBinary(port: number): Promise<void> {
 }
 
 function applyS3Endpoint(endpointUrl: string): void {
-  process.env.S3_ENDPOINT = endpointUrl;
-  process.env.S3_ACCESS_KEY = MINIO_ACCESS_KEY;
-  process.env.S3_SECRET_KEY = MINIO_SECRET_KEY;
-  if (!process.env.S3_BUCKET) {
-    process.env.S3_BUCKET = DEFAULT_TEST_S3_ENV.S3_BUCKET;
-  }
-  if (!process.env.S3_REGION) {
-    process.env.S3_REGION = DEFAULT_TEST_S3_ENV.S3_REGION;
-  }
-  if (!process.env.S3_USE_SSL) {
-    process.env.S3_USE_SSL = DEFAULT_TEST_S3_ENV.S3_USE_SSL;
-  }
+  Object.assign(process.env, DEFAULT_TEST_S3_ENV, { S3_ENDPOINT: endpointUrl });
 }
 
-/**
- * Ensures a local MinIO-compatible S3 endpoint is available for tests.
- * Reuses an existing healthy endpoint when possible; otherwise starts one via Docker or a cached binary.
- */
+/** Each run owns a disposable MinIO instance on a fresh loopback port. */
 export async function startTestMinio(): Promise<string> {
   if (endpoint) {
     return endpoint;
-  }
-
-  const configuredEndpoint = process.env.S3_ENDPOINT ?? DEFAULT_TEST_S3_ENV.S3_ENDPOINT;
-  if (await isMinioHealthy(configuredEndpoint)) {
-    endpoint = configuredEndpoint;
-    applyS3Endpoint(configuredEndpoint);
-    return configuredEndpoint;
-  }
-
-  const sharedEndpoint = await tryReuseSharedEndpoint();
-  if (sharedEndpoint) {
-    endpoint = sharedEndpoint;
-    applyS3Endpoint(sharedEndpoint);
-    return sharedEndpoint;
   }
 
   const port = await findAvailablePort();
@@ -295,7 +259,7 @@ export async function startTestMinio(): Promise<string> {
         (exitCode !== null
           ? `Process exited with code ${exitCode}. `
           : 'Health check timed out. ') +
-        'Start MinIO manually or ensure Docker is available.',
+        'Ensure Docker is available.',
     );
   }
 
@@ -348,6 +312,9 @@ export async function connectToTestMinio(): Promise<string> {
     );
   }
 
+  if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(sharedEndpoint)) {
+    throw new Error('Expected a test MinIO endpoint on loopback');
+  }
   if (!(await isMinioHealthy(sharedEndpoint))) {
     throw new Error(`Test MinIO at ${sharedEndpoint} is not reachable.`);
   }
@@ -378,14 +345,7 @@ export async function stopTestMinio(): Promise<void> {
       managedProcess = null;
     }
 
-    if (managedDocker) {
-      const proc = Bun.spawn(['docker', 'rm', '-f', DOCKER_CONTAINER_NAME], {
-        stdout: 'pipe',
-        stderr: 'pipe',
-      });
-      await proc.exited;
-      managedDocker = false;
-    }
+    removeMinioContainer();
   } catch {
     // Best-effort cleanup when the process is exiting.
   } finally {

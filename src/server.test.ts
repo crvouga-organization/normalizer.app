@@ -5,7 +5,7 @@ describe('Server', () => {
   test('should start server and respond to health check', async () => {
     const port = 3456;
 
-    const serverProcess = Bun.spawn([process.execPath, 'run', 'src/server.tsx'], {
+    const serverProcess = Bun.spawn([process.execPath, '--no-env-file', 'run', 'src/server.tsx'], {
       stdout: 'inherit',
       stderr: 'inherit',
       env: createTestServerEnv({ PORT: port.toString() }),

@@ -21,7 +21,7 @@ describe('isLoopbackHost', () => {
   test('returns false for non-loopback hosts', () => {
     expect(isLoopbackHost('example.com')).toBe(false);
     expect(isLoopbackHost('s3.amazonaws.com')).toBe(false);
-    expect(isLoopbackHost('https://normalizer.chrisvouga.dev')).toBe(false);
+    expect(isLoopbackHost('https://normalizer.example.com')).toBe(false);
     expect(isLoopbackHost('minio.internal:9000')).toBe(false);
   });
 
@@ -31,6 +31,24 @@ describe('isLoopbackHost', () => {
 });
 
 describe('generateServerPresignedUrl', () => {
+  test('refuses to sign without a configured key', () => {
+    const original = process.env.OBJECT_STORE_PRESIGNED_URL_SECRET!;
+    try {
+      delete process.env.OBJECT_STORE_PRESIGNED_URL_SECRET;
+      expect(() =>
+        generateServerPresignedUrl({
+          serverBaseUrl: 'http://localhost:8080',
+          bucket: 'main',
+          key: k('k'),
+          method: 'GET',
+          expiresIn: 60,
+        }),
+      ).toThrow('OBJECT_STORE_PRESIGNED_URL_SECRET');
+    } finally {
+      process.env.OBJECT_STORE_PRESIGNED_URL_SECRET = original;
+    }
+  });
+
   test('builds a /api/objects URL on the given server base', () => {
     const key = k('artifacts/abc/file.csv');
     const url = generateServerPresignedUrl({
@@ -62,14 +80,14 @@ describe('generateServerPresignedUrl', () => {
 
   test('useHTTPS rewrites scheme', () => {
     const url = generateServerPresignedUrl({
-      serverBaseUrl: 'http://normalizer.chrisvouga.dev',
+      serverBaseUrl: 'http://normalizer.example.com',
       bucket: 'main',
       key: k('k'),
       method: 'GET',
       expiresIn: 60,
       useHTTPS: true,
     });
-    expect(url.startsWith('https://normalizer.chrisvouga.dev/')).toBe(true);
+    expect(url.startsWith('https://normalizer.example.com/')).toBe(true);
   });
 });
 

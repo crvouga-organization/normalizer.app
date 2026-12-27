@@ -129,12 +129,12 @@ describe('getServerBaseUrl', () => {
 
     const req = new Request('http://127.0.0.1:8080/api/auth/google/callback', {
       headers: {
-        host: 'normalizer.chrisvouga.dev',
+        host: 'normalizer.example.com',
         'x-forwarded-proto': 'https',
       },
     });
 
-    expect(getServerBaseUrl(req)).toBe('https://normalizer.chrisvouga.dev');
+    expect(getServerBaseUrl(req)).toBe('https://normalizer.example.com');
   });
 });
 
@@ -159,13 +159,13 @@ describe('getGoogleOAuthRedirectUri', () => {
 
     const req = new Request('http://127.0.0.1:8080/api/auth/google/start', {
       headers: {
-        host: 'normalizer.chrisvouga.dev',
+        host: 'normalizer.example.com',
         'x-forwarded-proto': 'https',
       },
     });
 
     expect(getGoogleOAuthRedirectUri(req)).toBe(
-      'https://normalizer.chrisvouga.dev/api/auth/google/callback',
+      'https://normalizer.example.com/api/auth/google/callback',
     );
   });
 });
@@ -201,10 +201,7 @@ describe('warnGoogleOAuthConfig', () => {
 
     expect(warn).toHaveLength(1);
     expect(warn[0]?.message).toBe('Google OAuth is not configured; sign-in is disabled');
-    expect(warn[0]?.meta?.vault_keys).toEqual([
-      'NORMALIZER_APP_GOOGLE_CLIENT_ID',
-      'NORMALIZER_APP_GOOGLE_CLIENT_SECRET',
-    ]);
+    expect(warn[0]?.meta?.env_keys).toEqual(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET']);
     expect(info).toHaveLength(0);
   });
 

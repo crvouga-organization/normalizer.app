@@ -2,7 +2,7 @@ import { isLoopbackHost } from './loopback-host';
 
 /**
  * Rewrites presigned URLs for browser use when they target the app-server proxy
- * or loopback MinIO. Remote endpoints (e.g. Backblaze B2) are returned unchanged.
+ * or loopback MinIO. Remote endpoints are returned unchanged.
  */
 export function normalizePresignedUrlForBrowser(presignedUrl: string): string {
   if (typeof window === 'undefined') {

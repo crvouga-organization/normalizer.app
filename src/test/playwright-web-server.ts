@@ -1,22 +1,23 @@
 import { scrubUnsafeTestEnv } from './assert-safe-database-url';
 import { applyDefaultTestEnv } from './test-env-defaults';
-import { startTestDatabase, writeTestDatabaseUrlFile } from './test-database';
-import { startTestMinio } from './test-minio';
+import { startTestDatabase, stopTestDatabase } from './test-database';
+import { startTestMinio, stopTestMinio } from './test-minio';
 import { createTestServerEnv } from './test-server-env';
 
 scrubUnsafeTestEnv();
 applyDefaultTestEnv();
-await startTestDatabase();
-await startTestMinio();
-await writeTestDatabaseUrlFile();
-
-const port = process.env.PORT ?? '5001';
-
-const serverProcess = Bun.spawn([process.execPath, 'run', 'src/server.tsx'], {
-  stdout: 'inherit',
-  stderr: 'inherit',
-  env: createTestServerEnv({ PORT: port }),
-});
-
-const exitCode = await serverProcess.exited;
-process.exit(exitCode);
+try {
+  await startTestDatabase();
+  await startTestMinio();
+  const server = Bun.spawn([process.execPath, '--no-env-file', 'run', 'src/server.tsx'], {
+    stdout: 'inherit',
+    stderr: 'inherit',
+    env: createTestServerEnv({ PORT: process.env.PORT ?? '5001' }),
+  });
+  process.on('SIGTERM', () => server.kill('SIGTERM'));
+  process.on('SIGINT', () => server.kill('SIGINT'));
+  process.exitCode = await server.exited;
+} finally {
+  await stopTestMinio();
+  await stopTestDatabase();
+}

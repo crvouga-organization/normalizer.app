@@ -22,15 +22,13 @@ logs
 _.log
 report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
-# dotenv environment variable files
+# Keep local configuration and credentials out of Git.
 .env
-.vault-token
+.env.*
+!.env.example
+.*-token
+*_TOKEN
 init-output.json
-VAULT_TOKEN
-# .env.development.local
-# .env.test.local
-# .env.production.local
-# .env.local
 
 # caches
 .eslintcache

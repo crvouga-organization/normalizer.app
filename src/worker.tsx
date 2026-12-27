@@ -1,7 +1,6 @@
-import { loadVaultSecrets } from './lib/secrets/load-vault-secrets';
-import { normalizeEnvAliases } from './lib/secrets/normalize-env-aliases';
 import { ensureGraphileWorkerSetup } from './lib/graphile-worker-lib';
 import { createLogger } from './lib/logger';
+import { getPresignedUrlSecret } from './lib/object-store/presigned-url';
 import { onShutdown } from './lib/process/on-shutdown';
 import { startGraphileWorker } from './lib/start-graphile-worker';
 import { createDb } from './shared/db';
@@ -13,9 +12,7 @@ import { createDb } from './shared/db';
  * (PGlite WASM, tabular parsing, LLM calls) never starve the web server.
  */
 async function main() {
-  await loadVaultSecrets();
-  normalizeEnvAliases();
-
+  getPresignedUrlSecret();
   const logger = createLogger().child('Worker');
 
   logger.info('Process info', {

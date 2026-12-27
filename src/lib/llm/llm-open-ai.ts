@@ -596,7 +596,6 @@ export class LLMOpenAI extends LLM {
 
 /**
  * Normalize OPENAI_BASE_URL so the SDK hits /v1/chat/completions (not /chat/completions).
- * Vault often stores https://api.openai.com without the /v1 suffix.
  */
 export function resolveOpenAIBaseUrl(): string | undefined {
   const raw = process.env.OPENAI_BASE_URL;
@@ -607,13 +606,8 @@ export function resolveOpenAIBaseUrl(): string | undefined {
 }
 
 /**
- * Builds OpenAI client options.
- *
- * Project-scoped keys (`sk-proj-`) already encode their project, and the SDK
- * otherwise auto-reads `OPENAI_PROJECT_ID`/`OPENAI_ORG_ID` from the environment.
- * Our secrets come from a shared vault bundle where those values may belong to a
- * different project, which produces a `401 OpenAI-Project header should match
- * project for API key`. Passing `null` explicitly suppresses those headers.
+ * Project-scoped keys identify the project. Suppress the SDK's automatic
+ * organization and project headers so unrelated shell settings cannot override it.
  */
 function buildOpenAIClientOptions(apiKey: string): ConstructorParameters<typeof OpenAI>[0] {
   const baseUrl = resolveOpenAIBaseUrl();

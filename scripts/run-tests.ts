@@ -1,7 +1,6 @@
 #!/usr/bin/env bun
 
-import { execSync } from 'node:child_process';
-import { normalizeEnvAliases } from '../src/lib/secrets/normalize-env-aliases';
+import { createTestServerEnv } from '../src/test/test-server-env';
 import { scrubUnsafeTestEnv } from '../src/test/assert-safe-database-url';
 import { applyDefaultTestEnv } from '../src/test/test-env-defaults';
 import {
@@ -17,19 +16,13 @@ import {
   writeTestMinioEndpointFile,
 } from '../src/test/test-minio';
 
+const args = process.argv.slice(2);
+const live = args[0] === '--live-openai';
+const apiKey = live ? process.env.OPENAI_API_KEY : undefined;
+if (live && !apiKey?.trim()) throw new Error('Live tests require OPENAI_API_KEY');
+delete process.env.OPENAI_API_KEY;
 scrubUnsafeTestEnv();
 applyDefaultTestEnv();
-
-/** Embedded-postgres orphans from crashed runs exhaust macOS shared memory segments. */
-function cleanupOrphanedTestPostgres(): void {
-  try {
-    execSync('pkill -f normalizer-test-pg', { stdio: 'ignore' });
-  } catch {
-    // No matching processes — expected on a clean machine.
-  }
-}
-
-cleanupOrphanedTestPostgres();
 
 let cleaned = false;
 
@@ -51,20 +44,22 @@ function onSignal(code: number): void {
 process.on('SIGINT', () => onSignal(130));
 process.on('SIGTERM', () => onSignal(143));
 
-await startTestDatabase();
-await startTestMinio();
-await writeTestDatabaseUrlFile();
-await writeTestMinioEndpointFile();
-normalizeEnvAliases();
+let exitCode: number;
+try {
+  await startTestDatabase();
+  await startTestMinio();
+  await writeTestDatabaseUrlFile();
+  await writeTestMinioEndpointFile();
 
-const args = process.argv.slice(2);
-const proc = Bun.spawn([process.execPath, 'test', ...args], {
-  stdout: 'inherit',
-  stderr: 'inherit',
-  stdin: 'inherit',
-  env: process.env,
-});
-
-const exitCode = await proc.exited;
-await cleanup();
+  const tests = live ? ['src/lib/llm/llm.test.ts'] : args;
+  const proc = Bun.spawn([process.execPath, '--no-env-file', 'test', ...tests], {
+    stdout: 'inherit',
+    stderr: 'inherit',
+    stdin: 'inherit',
+    env: createTestServerEnv(apiKey ? { OPENAI_API_KEY: apiKey } : {}),
+  });
+  exitCode = await proc.exited;
+} finally {
+  await cleanup();
+}
 process.exit(exitCode);

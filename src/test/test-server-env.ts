@@ -1,11 +1,12 @@
 import { getTestDatabaseUrl } from './test-database';
-import { DEFAULT_TEST_S3_ENV } from './test-env-defaults';
+import { DEFAULT_TEST_S3_ENV, TEST_SIGNING_SECRET } from './test-env-defaults';
+import { getTestMinioEndpoint } from './test-minio';
 
 const PASSTHROUGH_ENV_KEYS = ['PATH', 'HOME', 'USER', 'TMPDIR', 'LANG', 'LC_ALL'] as const;
 
 /**
  * Builds a minimal, safe environment for spawning the app server in tests.
- * Never forwards VAULT_TOKEN or a shell-provided DATABASE_URL.
+ * Only pass through variables required by the local test processes.
  */
 export function createTestServerEnv(
   overrides: Record<string, string> = {},
@@ -14,6 +15,9 @@ export function createTestServerEnv(
     NODE_ENV: 'test',
     DATABASE_URL: getTestDatabaseUrl(),
     ...DEFAULT_TEST_S3_ENV,
+    S3_ENDPOINT: getTestMinioEndpoint(),
+    TEST_MANAGED_DATABASE_URL: getTestDatabaseUrl(),
+    OBJECT_STORE_PRESIGNED_URL_SECRET: TEST_SIGNING_SECRET,
     ...overrides,
   };
 

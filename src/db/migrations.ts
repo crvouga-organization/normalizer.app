@@ -33,7 +33,6 @@ export async function runMigrations(logger: Logger): Promise<void> {
       port: url.port,
       database: url.pathname.replace(/^\//, ''),
       schema: DB_SCHEMA_NAME,
-      query: url.search,
     });
 
     const isLocalhost =
